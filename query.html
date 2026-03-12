@@ -7,13 +7,16 @@
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #0a0a0a; color: #e0e0e0; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
-.card { text-align: center; padding: 3rem 2rem; max-width: 400px; }
+.card { text-align: center; padding: 3rem 2rem; max-width: 500px; }
 .signal { font-size: 8rem; line-height: 1; margin-bottom: 1rem; }
 .label { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.5rem; }
 .detail { color: #888; font-size: 0.9rem; margin-bottom: 0.25rem; }
 .error { color: #f44; }
 .watching { color: #4f4; }
 .idle { color: #888; }
+.shorts-list { text-align: left; margin-top: 1rem; max-height: 300px; overflow-y: auto; }
+.shorts-list a { display: block; padding: 0.3rem 0; color: #aaa; text-decoration: none; font-size: 0.85rem; border-bottom: 1px solid #1a1a1a; }
+.shorts-list a:hover { color: #fff; }
 .footer { position: fixed; bottom: 1rem; color: #444; font-size: 0.75rem; }
 a { color: #666; }
 </style>
@@ -24,6 +27,7 @@ a { color: #666; }
   <div class="label" id="label">Checking...</div>
   <div class="detail" id="detail"></div>
   <div class="detail" id="meta"></div>
+  <div class="shorts-list" id="shorts"></div>
   <button id="notifyBtn" style="margin-top:1rem;padding:0.5rem 1rem;background:#222;color:#aaa;border:1px solid #333;border-radius:4px;cursor:pointer;display:none">Enable notifications</button>
 </div>
 <div class="footer">Refreshes every 5 min &middot; Powered by <a href="https://oauth3-stage.monerolink.com">OAuth3 TEE</a></div>
@@ -31,7 +35,7 @@ a { color: #666; }
 const TEE = 'https://tee.oauth3-stage.monerolink.com';
 const hash = window.location.hash.slice(1);
 const params = new URLSearchParams(hash);
-const permitId = params.get('p') || 'yt-short-check-v3';
+const permitId = params.get('p') || 'yt-short-check-v4';
 const token = params.get('t');
 let wasWatching = false;
 
@@ -69,8 +73,15 @@ async function check() {
       document.getElementById('label').textContent = 'Not watching shorts';
       document.getElementById('label').className = 'label idle';
     }
-    document.getElementById('detail').textContent = `${result.totalToday} shorts today · ${result.newShorts} new since last check`;
+    document.getElementById('detail').textContent = `${result.shortsCount} shorts today · ${result.videosToday} videos · ${result.newShorts} new since last check`;
     document.getElementById('meta').textContent = `Checked ${new Date(result.checked).toLocaleTimeString()} · ${result.elapsed === 'first' ? 'First check' : result.elapsed + ' since last'}`;
+
+    const list = document.getElementById('shorts');
+    if (result.shorts?.length) {
+      list.innerHTML = result.shorts.slice(0, 20).map(s =>
+        `<a href="https://youtube.com/shorts/${s.id}" target="_blank">${s.title}</a>`
+      ).join('');
+    }
   } catch (e) {
     document.getElementById('signal').textContent = '⚠️';
     document.getElementById('label').textContent = 'Error';

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is Andrew watching shorts?</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #0a0a0a; color: #e0e0e0; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.card { text-align: center; padding: 3rem 2rem; max-width: 400px; }
+.signal { font-size: 8rem; line-height: 1; margin-bottom: 1rem; }
+.label { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.5rem; }
+.detail { color: #888; font-size: 0.9rem; margin-bottom: 0.25rem; }
+.error { color: #f44; }
+.watching { color: #4f4; }
+.idle { color: #888; }
+.footer { position: fixed; bottom: 1rem; color: #444; font-size: 0.75rem; }
+a { color: #666; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="signal" id="signal">...</div>
+  <div class="label" id="label">Checking...</div>
+  <div class="detail" id="detail"></div>
+  <div class="detail" id="meta"></div>
+  <button id="notifyBtn" style="margin-top:1rem;padding:0.5rem 1rem;background:#222;color:#aaa;border:1px solid #333;border-radius:4px;cursor:pointer;display:none">Enable notifications</button>
+</div>
+<div class="footer">Refreshes every 5 min &middot; Powered by <a href="https://oauth3-stage.monerolink.com">OAuth3 TEE</a></div>
+<script>
+const TEE = 'https://tee.oauth3-stage.monerolink.com';
+const hash = window.location.hash.slice(1);
+const params = new URLSearchParams(hash);
+const permitId = params.get('p') || 'yt-short-check-v3';
+const token = params.get('t');
+let wasWatching = false;
+
+function notify(title, body) {
+  if (Notification.permission === 'granted') new Notification(title, { body, icon: '📱' });
+}
+
+async function check() {
+  if (!token) {
+    document.getElementById('signal').textContent = '🔑';
+    document.getElementById('label').textContent = 'Missing token';
+    document.getElementById('label').className = 'label error';
+    document.getElementById('detail').textContent = 'URL should include #p=permit_id&t=bearer_token';
+    return;
+  }
+  try {
+    const res = await fetch(`${TEE}/invoke/${permitId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ capability: 'shortCheck', args: [] })
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    const { result } = await res.json();
+    if (result.error) throw new Error(result.error);
+
+    if (result.watching && !wasWatching) notify('Andrew is watching shorts', `${result.newShorts} new shorts detected`);
+    wasWatching = result.watching;
+
+    if (result.watching) {
+      document.getElementById('signal').textContent = '📱';
+      document.getElementById('label').textContent = 'Watching shorts right now';
+      document.getElementById('label').className = 'label watching';
+    } else {
+      document.getElementById('signal').textContent = '😴';
+      document.getElementById('label').textContent = 'Not watching shorts';
+      document.getElementById('label').className = 'label idle';
+    }
+    document.getElementById('detail').textContent = `${result.totalToday} shorts today · ${result.newShorts} new since last check`;
+    document.getElementById('meta').textContent = `Checked ${new Date(result.checked).toLocaleTimeString()} · ${result.elapsed === 'first' ? 'First check' : result.elapsed + ' since last'}`;
+  } catch (e) {
+    document.getElementById('signal').textContent = '⚠️';
+    document.getElementById('label').textContent = 'Error';
+    document.getElementById('label').className = 'label error';
+    document.getElementById('detail').textContent = e.message;
+  }
+}
+
+const btn = document.getElementById('notifyBtn');
+if ('Notification' in window && Notification.permission !== 'granted') {
+  btn.style.display = 'inline-block';
+  btn.onclick = () => Notification.requestPermission().then(p => { if (p === 'granted') btn.style.display = 'none'; });
+}
+check();
+setInterval(check, 5 * 60 * 1000);
+</script>
+</body>
+</html>
